@@ -28,6 +28,7 @@ final class ThreadTandem_Settings {
 				'webhook_url'         => '',
 				'updates_mode'        => 'webhook',
 				'article_link_text'   => '',
+				'announcement_template' => '',
 				'publication_format'  => 'preview',
 				'enabled'             => 0,
 				'import_enabled'      => 0,
@@ -52,6 +53,19 @@ final class ThreadTandem_Settings {
 		$value = self::get()['article_link_text'];
 		$text  = is_string( $value ) ? trim( sanitize_text_field( $value ) ) : '';
 		return $text === '' ? self::default_article_link_text() : wp_html_excerpt( $text, 100, '' );
+	}
+
+	public static function default_announcement_template() {
+		return "{title}\n\n{excerpt}\n\n{link_label}\n{url}";
+	}
+
+	public static function sanitize_announcement_template( $value ) {
+		if ( ! is_string( $value ) ) {
+			return '';
+		}
+		$value = str_replace( array( "\r\n", "\r" ), "\n", wp_check_invalid_utf8( $value ) );
+		preg_match( '/\A.{0,4096}/us', wp_strip_all_tags( $value ), $match );
+		return trim( $match[0] ?? '' );
 	}
 
 	public static function token() {
@@ -130,6 +144,9 @@ final class ThreadTandem_Settings {
 		}
 		if ( array_key_exists( 'article_link_text', $input ) && is_string( $input['article_link_text'] ) ) {
 			$new['article_link_text'] = wp_html_excerpt( trim( sanitize_text_field( $input['article_link_text'] ) ), 100, '' );
+		}
+		if ( isset( $input['announcement_template'] ) && is_string( $input['announcement_template'] ) ) {
+			$new['announcement_template'] = self::sanitize_announcement_template( $input['announcement_template'] );
 		}
 		if ( ! defined( 'THREADTANDEM_BOT_TOKEN' ) ) {
 			$token = isset( $input['token'] ) && is_string( $input['token'] ) ? trim( $input['token'] ) : '';

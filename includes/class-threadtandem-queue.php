@@ -103,6 +103,18 @@ final class ThreadTandem_Queue {
 		return self::local( 'post', $post_id, $connection );
 	}
 
+	public static function post_statuses( $ids ) {
+		if ( ! $ids ) {
+			return array();
+		}
+		global $wpdb;
+		$keys = array_map( static function ( $id ) { return 'post:' . (int) $id; }, $ids );
+		$placeholders = implode( ',', array_fill( 0, count( $keys ), '%s' ) );
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- The IN list contains placeholders only.
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT job_key, status FROM %i WHERE job_key IN ($placeholders)", array_merge( array( self::table() ), $keys ) ), ARRAY_A );
+		return array_column( $rows ?: array(), 'status', 'job_key' );
+	}
+
 	public static function comment( $comment_id ) {
 		return self::local( 'comment', $comment_id );
 	}

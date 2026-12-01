@@ -29,6 +29,90 @@ final class ThreadTandem_Admin {
 		);
 		add_action( 'admin_post_threadtandem_action', array( __CLASS__, 'action' ) );
 		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'assets' ) );
+		add_filter( 'manage_post_posts_columns', array( __CLASS__, 'post_columns' ) );
+		add_action( 'manage_post_posts_custom_column', array( __CLASS__, 'post_column' ), 10, 2 );
+		add_action( 'admin_footer-edit.php', array( __CLASS__, 'post_list_form' ) );
+		add_action( 'admin_notices', array( __CLASS__, 'post_list_notice' ) );
+	}
+
+	private static function is_post_list() {
+		$screen = get_current_screen();
+		return $screen && $screen->id === 'edit-post';
+	}
+
+	public static function post_columns( $columns ) {
+		$telegram = array( 'threadtandem_telegram' => 'Telegram' );
+		$categories = array_search( 'categories', array_keys( $columns ), true );
+		if ( $categories === false ) {
+			return $columns + $telegram;
+		}
+		return array_slice( $columns, 0, $categories + 1, true ) + $telegram + array_slice( $columns, $categories + 1, null, true );
+	}
+
+	public static function post_column( $column, $id ) {
+		if ( $column !== 'threadtandem_telegram' || ! current_user_can( 'edit_post', $id ) ) {
+			return;
+		}
+		$link = ThreadTandem_Publisher::link( get_post_meta( $id, '_threadtandem_publication', true ) );
+		if ( $link ) {
+			echo '<a href="' . esc_url( $link ) . '" target="_blank" rel="noopener noreferrer">' . esc_html__( 'Open publication', 'threadtandem-sync-for-telegram' ) . '</a>';
+			return;
+		}
+		$post = get_post( $id );
+		$settings = ThreadTandem_Settings::get();
+		if ( ThreadTandem_Publisher::eligible( $post, 'future' ) && ! empty( $settings['enabled'] )
+			&& $settings['chat_id'] !== '' && ThreadTandem_Settings::token() !== '' ) {
+			$label = __( 'Scheduled for Telegram', 'threadtandem-sync-for-telegram' );
+			echo '<span class="dashicons dashicons-clock" aria-hidden="true" title="' . esc_attr( $label ) . '"></span><span class="screen-reader-text">' . esc_html( $label ) . '</span>';
+			return;
+		}
+		if ( $post && $post->post_status === 'publish' && $post->post_password === '' ) {
+			global $wp_query;
+			static $statuses;
+			if ( $statuses === null ) {
+				$ids = wp_list_pluck( $wp_query->posts ?? array(), 'ID' );
+				$statuses = ThreadTandem_Queue::post_statuses( $ids ?: array( $id ) );
+			}
+			$status = $statuses[ 'post:' . $id ] ?? '';
+			if ( in_array( $status, array( 'pending', 'running' ), true ) ) {
+				$status === 'running' ? esc_html_e( 'Running', 'threadtandem-sync-for-telegram' ) : esc_html_e( 'Queued', 'threadtandem-sync-for-telegram' );
+				return;
+			}
+			if ( in_array( $status, array( 'failed', 'uncertain' ), true ) ) {
+				$label = $status === 'failed' ? __( 'Failed', 'threadtandem-sync-for-telegram' ) : __( 'Result unknown', 'threadtandem-sync-for-telegram' );
+				$url = admin_url( 'options-general.php?page=threadtandem&queue_status=' . $status . '#threadtandem-diagnostics' );
+				echo current_user_can( 'manage_options' ) ? '<a href="' . esc_url( $url ) . '">' . esc_html( $label ) . '</a>' : esc_html( $label );
+				return;
+			}
+			if ( current_user_can( 'manage_options' ) && ThreadTandem_Sync::can_send( $post ) && get_post_meta( $id, '_threadtandem_sync_ignored', true ) !== '1' ) {
+				echo '<button type="submit" class="button button-small" form="threadtandem-post-list-send" name="post_id" value="' . esc_attr( $id ) . '">' . esc_html__( 'Send', 'threadtandem-sync-for-telegram' ) . '</button>';
+				return;
+			}
+		}
+		echo '&mdash;';
+	}
+
+	public static function post_list_form() {
+		if ( ! self::is_post_list() || ! current_user_can( 'manage_options' ) ) {
+			return;
+		}
+		// The posts table is inside a GET form. Associate its buttons with this separate POST form.
+		echo '<form id="threadtandem-post-list-send" method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '" hidden>';
+		wp_nonce_field( 'threadtandem_sync', 'threadtandem_posts_nonce' );
+		echo '<input type="hidden" name="action" value="threadtandem_sync"><input type="hidden" name="operation" value="send"><input type="hidden" name="view" value="posts"></form>';
+	}
+
+	public static function post_list_notice() {
+		if ( ! self::is_post_list() || ! current_user_can( 'manage_options' ) ) {
+			return;
+		}
+		$key = 'threadtandem_posts_notice_' . get_current_user_id();
+		$notice = get_transient( $key );
+		if ( $notice ) {
+			delete_transient( $key );
+			$success = $notice === 'success';
+			echo '<div class="notice notice-' . ( $success ? 'success' : 'error' ) . '"><p>' . ( $success ? esc_html__( 'Post queued for Telegram.', 'threadtandem-sync-for-telegram' ) : esc_html__( 'Action failed. Check connection settings, permissions and existing links.', 'threadtandem-sync-for-telegram' ) ) . '</p></div>';
+		}
 	}
 
 	public static function navigation( $active ) {
@@ -44,7 +128,7 @@ final class ThreadTandem_Admin {
 	}
 
 	public static function assets( $hook ) {
-		if ( ! in_array( $hook, array( 'settings_page_threadtandem', 'settings_page_threadtandem-sync' ), true ) ) {
+		if ( ! in_array( $hook, array( 'settings_page_threadtandem', 'settings_page_threadtandem-sync' ), true ) && ! self::is_post_list() ) {
 			return;
 		}
 		wp_enqueue_style( 'threadtandem-admin', plugins_url( 'assets/admin.css', THREADTANDEM_FILE ), array(), (string) filemtime( THREADTANDEM_DIR . 'assets/admin.css' ) );

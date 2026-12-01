@@ -314,6 +314,39 @@ msgstr "Copy"
 msgid "Before connecting"
 msgstr "Before connecting"
 
+#: includes/class-threadtandem-admin.php:65
+msgid "Scheduled for Telegram"
+msgstr "Scheduled for Telegram"
+
+#: includes/class-threadtandem-admin.php:114
+msgid "Post queued for Telegram."
+msgstr "Post queued for Telegram."
+
+#: includes/admin-view.php:78
+#: includes/class-threadtandem-publisher.php:252
+#: assets/editor.js:107
+msgid "Announcement template"
+msgstr "Announcement template"
+
+#: includes/admin-view.php:80
+msgid "Use {title}, {excerpt}, {link_label} and {url}. The article URL is added if omitted. Leave blank to use the default."
+msgstr "Use {title}, {excerpt}, {link_label} and {url}. The article URL is added if omitted. Leave blank to use the default."
+
+#: includes/class-threadtandem-publisher.php:254
+#: assets/editor.js:108
+msgid "Leave blank to use the site template."
+msgstr "Leave blank to use the site template."
+
+#: includes/class-threadtandem-publisher.php:256
+#: assets/editor.js:121
+msgid "Preview announcement"
+msgstr "Preview announcement"
+
+#: assets/editor.js:37
+#: assets/editor.js:123
+msgid "Could not load the announcement preview."
+msgstr "Could not load the announcement preview."
+
 #: includes/admin-view.php:148
 msgid "Support development"
 msgstr "Support development"

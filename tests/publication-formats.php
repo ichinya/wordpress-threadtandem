@@ -62,6 +62,7 @@ update_post_meta( $invalid_photo, '_threadtandem_disabled', '1' ); ThreadTandem_
 ob_start(); ThreadTandem_Admin::render(); $format_html = ob_get_clean();
 $dom = new DOMDocument(); @$dom->loadHTML( $format_html ); $xpath = new DOMXPath( $dom );
 threadtandem_test_expect( $xpath->query( '//select[@name="threadtandem_settings[publication_format]"]/option' )->length === 2 && $xpath->query( '//select[@id="threadtandem-publication-format"]/option[@value="photo" and @selected]' )->length === 1, 'Settings expose exactly two formats and retain the saved selection' );
+
 $sample = clone get_post( $photo_id );
 $link = ThreadTandem_Settings::article_link_text() . "\n" . get_permalink( $sample );
 $more_block = "<p>Short <b>intro</b>.</p>\n<!-- wp:more -->\n<!--more-->\n<!-- /wp:more -->\n<h2>Next section</h2>";
@@ -80,6 +81,69 @@ foreach ( array(
 	$message = implode( "\n\n", array_filter( array( $sample->post_title, $expected, $link ), 'strlen' ) );
 	threadtandem_test_expect( ThreadTandem_Publisher::text( $sample ) === $message && ThreadTandem_Media::caption( $sample ) === $message, 'Announcement excerpt: ' . $case );
 }
+
+$preview = static function ( $id, $fields = array() ) {
+	$request = new WP_REST_Request( 'POST', '/threadtandem/v1/announcement-preview/' . $id );
+	$request->set_body_params( $fields );
+	return rest_do_request( $request );
+};
+wp_set_current_user( 1 );
+$draft = wp_insert_post( array( 'post_title' => 'Saved draft', 'post_status' => 'draft' ) );
+$default = $preview( $draft )->get_data();
+threadtandem_test_expect( $default['format'] === 'preview' && $default['text'] === ThreadTandem_Publisher::text( get_post( $draft ) ), 'Photo mode without a poster previews the actual link fallback' );
+$saved = get_post( $draft );
+$unsaved = $preview( $draft, array( 'title' => 'Unsaved title', 'content' => '<p>Unsaved body</p>', 'template' => "{title}\n{excerpt}" ) );
+threadtandem_test_expect( $unsaved->get_status() === 200 && strpos( $unsaved->get_data()['text'], "Unsaved title\nUnsaved body\n\n" ) === 0
+	&& get_post( $draft )->post_title === $saved->post_title && ! threadtandem_test_job( 'post:' . $draft ), 'Preview uses unsaved editor fields and adds the missing URL without writing to the post or queue' );
+$more_block = "<!-- wp:paragraph -->\n<p>Short <b>intro</b>.</p>\n<!-- /wp:paragraph -->\n<!-- wp:more -->\n<!--more-->\n<!-- /wp:more -->\n<h2>Next section</h2>";
+$fallback = $preview( $draft, array( 'content' => $more_block ) )->get_data()['text'];
+threadtandem_test_expect( strpos( $fallback, 'Short intro.' ) !== false && strpos( $fallback, 'Next section' ) === false, 'Default announcement stops at the Gutenberg More block' );
+foreach ( array(
+	'custom More label' => array( '<p>One.</p><p>Two.</p><!--more Read on-->Hidden.', '', "One.\n\nTwo." ),
+	'empty intro'       => array( '<!--more-->Hidden.', '', '' ),
+	'long intro'        => array( str_repeat( 'я', 651 ) . '<!--more-->Hidden.', '', str_repeat( 'я', 649 ) . '…' ),
+	'exact limit'       => array( str_repeat( 'я', 650 ) . '<!--more-->Hidden.', '', str_repeat( 'я', 650 ) ),
+	'no More tag'       => array( '<p>Whole post.</p>', '', 'Whole post.' ),
+	'long uncut post'   => array( str_repeat( 'я', 700 ), '', str_repeat( 'я', 649 ) . '…' ),
+	'manual excerpt'    => array( $more_block, 'Editor summary.', 'Editor summary.' ),
+) as $case => list( $content, $excerpt, $expected ) ) {
+	$fields = array( 'content' => $content, 'excerpt' => $excerpt, 'template' => '{excerpt}|{url}' );
+	$actual = $preview( $draft, $fields )->get_data()['text'];
+	threadtandem_test_expect( $actual === $expected . '|' . get_permalink( $draft ), 'Custom announcement excerpt: ' . $case );
+}
+wp_set_current_user( 0 );
+threadtandem_test_expect( $preview( $draft )->get_status() === 401, 'Anonymous requests cannot preview draft announcements' );
+wp_set_current_user( 1 );
+$settings['announcement_template'] = "Site template {title}\n{excerpt}\n{link_label}\n{url}";
+$jobs_before = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i', ThreadTandem_Queue::table() ) );
+update_option( 'threadtandem_settings', ThreadTandem_Settings::sanitize( $settings ) );
+threadtandem_test_expect( (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i', ThreadTandem_Queue::table() ) ) === $jobs_before, 'Changing the site template never queues existing posts' );
+
+foreach ( array( 'preview' => 'sendMessage', 'photo' => 'sendPhoto' ) as $format => $method ) {
+	$settings['publication_format'] = $format;
+	update_option( 'threadtandem_settings', $settings );
+	$template = $format === 'photo' ? "Post template {title}\n" . str_repeat( '🚀', 270 ) . "\n{excerpt}\n{url}" : '';
+	$request = new WP_REST_Request( 'POST', '/wp/v2/posts' );
+	$request->set_body_params( array(
+		'title' => 'Template test ' . $format, 'excerpt' => str_repeat( 'Plain text 🚀 ', 100 ),
+		'status' => 'publish', 'featured_media' => $attachment,
+		'meta' => array( '_threadtandem_announcement_template' => $template ),
+	) );
+	$response = rest_do_request( $request );
+	threadtandem_test_expect( $response->get_status() === 201, 'The editor saves the template via REST for ' . $format );
+	$id = $response->get_data()['id'];
+	$rendered = $preview( $id )->get_data();
+	threadtandem_test_run();
+	$calls = threadtandem_test_methods( $method );
+	$sent = end( $calls )['params'];
+	$text = $sent[ $format === 'photo' ? 'caption' : 'text' ];
+	threadtandem_test_expect( $rendered['format'] === $format && $rendered['text'] === $text
+		&& strpos( $text, ( $template ? 'Post' : 'Site' ) . ' template Template test ' . $format ) === 0
+		&& substr( $text, -strlen( get_permalink( $id ) ) ) === get_permalink( $id )
+		&& strlen( iconv( 'UTF-8', 'UTF-16LE', $text ) ) / 2 <= ( $format === 'photo' ? 1024 : 4096 )
+		&& ! isset( $sent['parse_mode'] ), 'Preview and delivery match in ' . $format . ' mode with a full URL and bounded plain text' );
+}
+
 remove_filter( 'pre_http_request', 'threadtandem_test_http', 10 );
 echo wp_json_encode( array( 'wordpress' => get_bloginfo( 'version' ), 'php' => PHP_VERSION, 'checks' => $threadtandem_test_checks ), JSON_PRETTY_PRINT ) . PHP_EOL;
 WP_CLI::success( count( $threadtandem_test_checks ) . ' publication format checks passed.' );

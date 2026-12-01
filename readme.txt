@@ -5,7 +5,7 @@ Tags: telegram, comments, discussion, crossposting
 Requires at least: 6.2
 Tested up to: 7.1.5
 Requires PHP: 7.4
-Stable tag: 1.3.3
+Stable tag: 1.3.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -23,6 +23,8 @@ Features:
 
 * Choose link previews or photos with descriptions. Link previews use a plain-text announcement and visible article URL; Telegram generates the card from the public article page. Photo mode uploads the featured image or first content image with a plain-text description and link.
 * Customize the article link text in settings. Russian sites default to "Читать статью" even without an installed plugin language pack.
+* Preview the announcement in the block or classic editor before saving. Use the site template or set a template for one post with `{title}`, `{excerpt}`, `{link_label}` and `{url}`.
+* See Telegram publication links and queue status in the WordPress Posts list.
 * Import new channel text posts and media captions as WordPress drafts through the background queue.
 * Receive incoming updates through a webhook or poll the Bot API once a minute using WP-Cron. Polling works without a public incoming HTTPS connection.
 * Recover up to 100 pending events after a delivery outage, acknowledging only events durably accepted by the queue and restoring the webhook afterwards.
@@ -137,6 +139,10 @@ WordPress.org language packs are installed automatically when an approved transl
 English is the source language. Russian translations are included with the plugin and follow the WordPress site or user language, without requiring a separate download.
 
 == Changelog ==
+
+= 1.3.4 =
+* Include announcement previews in both editors, site-wide and per-post templates, and Telegram publication status and actions in the Posts list.
+* Previews and delivery use the same excerpt rules, including the WordPress More tag.
 
 = 1.3.3 =
 * Telegram announcements and photo captions now use the text before the first WordPress More tag when the manual excerpt is empty. The existing 650-character limit still applies.

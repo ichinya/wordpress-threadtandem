@@ -1,4 +1,5 @@
-/* ThreadTandem settings. Keep all styles inside this screen. */
+/* Posts list and ThreadTandem settings. */
+.wp-list-table th.column-threadtandem_telegram { width: 8.5em; }
 .threadtandem-settings { --threadtandem-accent: var(--wp-admin-theme-color, #2271b1); --threadtandem-border: #dcdcde; --threadtandem-muted: #646970; max-width: 1160px; padding: 14px 0 20px; color: #1d2327; }
 .threadtandem-settings *, .threadtandem-settings *::before, .threadtandem-settings *::after { box-sizing: border-box; }
 .threadtandem-header { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-bottom: 28px; }
