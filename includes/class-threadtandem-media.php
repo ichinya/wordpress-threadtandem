@@ -4,13 +4,18 @@ defined( 'ABSPATH' ) || exit;
 
 final class ThreadTandem_Media {
 	public static function for_post( $post ) {
-		$id = (int) get_post_thumbnail_id( $post->ID );
-		if ( $id ) { return self::attachment( $id ); }
+		$source = self::source( $post, (int) get_post_thumbnail_id( $post->ID ) );
+		if ( is_int( $source ) ) { return self::attachment( $source ); }
+		return $source === false ? false : self::url( $source );
+	}
+
+	public static function source( $post, $thumbnail ) {
+		if ( $thumbnail ) { return $thumbnail; }
 		$html = new WP_HTML_Tag_Processor( $post->post_content );
 		if ( ! $html->next_tag( 'IMG' ) ) { return false; }
-		if ( preg_match( '/\bwp-image-(\d+)\b/', (string) $html->get_attribute( 'class' ), $match ) ) { return self::attachment( (int) $match[1] ); }
+		if ( preg_match( '/\bwp-image-(\d+)\b/', (string) $html->get_attribute( 'class' ), $match ) ) { return (int) $match[1]; }
 		$url = $html->get_attribute( 'data-full-image' ) ?: $html->get_attribute( 'data-src' ) ?: $html->get_attribute( 'src' );
-		return is_string( $url ) && $url !== '' ? self::url( $url ) : false;
+		return is_string( $url ) && $url !== '' ? $url : false;
 	}
 
 	private static function attachment( $id ) {

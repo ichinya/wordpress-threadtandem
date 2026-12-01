@@ -9,8 +9,8 @@ final class ThreadTandem_Publisher {
 		add_action( 'wp_after_insert_post', array( __CLASS__, 'queue' ), 20, 1 );
 	}
 
-	public static function eligible( $post ) {
-		return $post instanceof WP_Post && $post->post_type === 'post' && $post->post_status === 'publish'
+	public static function eligible( $post, $status = 'publish' ) {
+		return $post instanceof WP_Post && $post->post_type === 'post' && $post->post_status === $status
 			&& $post->post_password === '' && get_post_meta( $post->ID, '_threadtandem_disabled', true ) !== '1';
 	}
 
@@ -23,16 +23,52 @@ final class ThreadTandem_Publisher {
 		}
 	}
 
-	public static function text( $post, $maximum = 4096 ) {
-		$url = get_permalink( $post );
-		if ( self::text_units( $url ) > $maximum ) {
+	public static function text( $post, $maximum = 4096, $template_override = null, $url = null ) {
+		$url = $url ?? get_permalink( $post );
+		$url_units = self::text_units( $url );
+		if ( $url_units > $maximum ) {
 			return new WP_Error( 'threadtandem_link_length', __( 'The article URL is too long for this Telegram message.', 'threadtandem-sync-for-telegram' ), array( 'state' => 'failed' ) );
 		}
-		$label = self::clip( ThreadTandem_Settings::article_link_text(), $maximum - self::text_units( $url ) - 1 );
+		$template = $template_override ?? get_post_meta( $post->ID, '_threadtandem_announcement_template', true );
+		if ( $template === '' ) {
+			$template = ThreadTandem_Settings::get()['announcement_template'];
+		}
+		if ( is_string( $template ) && $template !== '' && $template !== ThreadTandem_Settings::default_announcement_template() ) {
+			return self::render_template( $template, $post, $url, $maximum - $url_units );
+		}
+		$label = self::clip( ThreadTandem_Settings::article_link_text(), $maximum - $url_units - 1 );
 		$link  = $label === '' ? $url : $label . "\n" . $url;
 		$left  = $maximum - self::text_units( $link ) - 2;
 		$title = self::clip( self::plain( $post->post_title ), min( 200, $left ) );
 		$left -= $title === '' ? 0 : self::text_units( $title ) + 2;
+		$excerpt = self::clip( self::excerpt( $post ), min( 650, $left ) );
+		return implode( "\n\n", array_filter( array( $title, $excerpt, $link ), 'strlen' ) );
+	}
+
+	private static function render_template( $template, $post, $url, $budget ) {
+		// Keep one whole permalink even when the surrounding text exceeds the caption limit.
+		$parts = explode( '{url}', $template, 2 );
+		$before = $parts[0] . ( count( $parts ) === 1 ? "\n\n" : '' );
+		$after  = str_replace( '{url}', '', $parts[1] ?? '' );
+		$values = array(
+			'{title}'      => self::clip( self::plain( $post->post_title ), 200 ),
+			'{excerpt}'    => '',
+			'{link_label}' => ThreadTandem_Settings::article_link_text(),
+		);
+		$excerpts = substr_count( $before, '{excerpt}' ) + substr_count( $after, '{excerpt}' );
+		if ( $excerpts ) {
+			$fixed = self::text_units( strtr( $before, $values ) ) + self::text_units( strtr( $after, $values ) );
+			$values['{excerpt}'] = self::clip( self::excerpt( $post ), min( 650, intdiv( $budget - $fixed, $excerpts ) ) );
+		}
+		$before = ltrim( strtr( $before, $values ) );
+		if ( self::text_units( $before ) > $budget ) {
+			$before = $budget > 1 ? self::clip( $before, $budget - 1 ) . "\n" : '';
+		}
+		$after  = self::clip( rtrim( strtr( $after, $values ) ), $budget - self::text_units( $before ) );
+		return $before . $url . $after;
+	}
+
+	private static function excerpt( $post ) {
 		$source = $post->post_excerpt !== '' ? $post->post_excerpt : get_extended( $post->post_content )['main'];
 		// Keep paragraph and list breaks while removing all rich formatting.
 		$source = preg_replace( '~<br\b[^>]*>|</(?:p|div|li|h[1-6]|blockquote|pre|tr)>~i', "\n\n", strip_shortcodes( $source ) );
@@ -41,8 +77,7 @@ final class ThreadTandem_Publisher {
 		$source = preg_replace( '/[^\S\n]+/u', ' ', $source );
 		$source = preg_replace( '/ *\n */u', "\n", $source );
 		$source = preg_replace( '/\n{3,}/', "\n\n", $source );
-		$excerpt = self::clip( trim( $source ), min( 650, $left ) );
-		return implode( "\n\n", array_filter( array( $title, $excerpt, $link ), 'strlen' ) );
+		return trim( $source );
 	}
 
 	private static function text_units( $text ) {
@@ -67,6 +102,10 @@ final class ThreadTandem_Publisher {
 
 	public static function plain( $text ) {
 		return trim( preg_replace( '/\s+/u', ' ', html_entity_decode( wp_strip_all_tags( $text ), ENT_QUOTES, 'UTF-8' ) ) );
+	}
+
+	public static function uses_photo( $media, $binding ) {
+		return $media || ( ! empty( $binding['message_id'] ) && in_array( $binding['media_type'] ?? '', array( 'photo', 'caption' ), true ) );
 	}
 
 	public static function truncate( $text, $length ) {
@@ -113,7 +152,7 @@ final class ThreadTandem_Publisher {
 		$media = ThreadTandem_Settings::publication_format() === 'photo' ? ThreadTandem_Media::for_post( $post ) : false;
 		if ( is_wp_error( $media ) ) { return $media; }
 		// Telegram cannot turn an existing photo into a plain text message without replacing it.
-		$photo = $media || ( $editing && in_array( $binding['media_type'] ?? '', array( 'photo', 'caption' ), true ) );
+		$photo = self::uses_photo( $media, $binding );
 		$params = array( 'chat_id' => $connection['chat_id'] );
 		$params[ $photo ? 'caption' : 'text' ] = $photo ? ThreadTandem_Media::caption( $post ) : self::text( $post );
 		if ( is_wp_error( $params[ $photo ? 'caption' : 'text' ] ) ) { return $params[ $photo ? 'caption' : 'text' ]; }
@@ -209,6 +248,14 @@ final class ThreadTandem_Publisher {
 		wp_nonce_field( 'threadtandem_post', 'threadtandem_post_nonce' );
 		$disabled = get_post_meta( $post->ID, '_threadtandem_disabled', true ) === '1';
 		echo '<p><label><input type="checkbox" name="threadtandem_publish" value="1" ' . checked( ! $disabled, true, false ) . '> ' . esc_html__( 'Publish to Telegram', 'threadtandem-sync-for-telegram' ) . '</label></p>';
+		?>
+		<p><label for="threadtandem-post-template"><?php esc_html_e( 'Announcement template', 'threadtandem-sync-for-telegram' ); ?></label>
+			<textarea id="threadtandem-post-template" name="threadtandem_announcement_template" class="widefat" rows="5" maxlength="4096" placeholder="<?php echo esc_attr( ThreadTandem_Settings::get()['announcement_template'] ?: ThreadTandem_Settings::default_announcement_template() ); ?>"><?php echo esc_textarea( get_post_meta( $post->ID, '_threadtandem_announcement_template', true ) ); ?></textarea>
+			<span class="description"><?php esc_html_e( 'Leave blank to use the site template.', 'threadtandem-sync-for-telegram' ); ?></span>
+		</p>
+		<p><button type="button" class="button" id="threadtandem-preview-button"><?php esc_html_e( 'Preview announcement', 'threadtandem-sync-for-telegram' ); ?></button></p>
+		<div id="threadtandem-announcement-preview" aria-live="polite" style="white-space:pre-wrap;overflow-wrap:anywhere"></div>
+		<?php
 		$binding = get_post_meta( $post->ID, '_threadtandem_publication', true );
 		$url     = self::link( $binding );
 		if ( $url ) {
@@ -229,5 +276,9 @@ final class ThreadTandem_Publisher {
 			return;
 		}
 		update_post_meta( $id, '_threadtandem_disabled', empty( $_POST['threadtandem_publish'] ) ? '1' : '0' );
+		if ( isset( $_POST['threadtandem_announcement_template'] ) && is_string( $_POST['threadtandem_announcement_template'] ) ) {
+			$template = ThreadTandem_Settings::sanitize_announcement_template( wp_unslash( $_POST['threadtandem_announcement_template'] ) );
+			update_post_meta( $id, '_threadtandem_announcement_template', wp_slash( $template ) );
+		}
 	}
 }

@@ -228,9 +228,16 @@ final class ThreadTandem_Sync {
 		} finally { self::unlock(); }
 	}
 
+	public static function can_send( $post ) {
+		return $post && $post->post_status === 'publish' && $post->post_type === 'post' && $post->post_password === ''
+			&& ! empty( ThreadTandem_Settings::get()['enabled'] ) && ThreadTandem_Settings::ready();
+	}
+
 	public static function action() {
 		if ( ! current_user_can( 'manage_options' ) ) { wp_die( esc_html__( 'Access denied.', 'threadtandem-sync-for-telegram' ), '', array( 'response' => 403 ) ); }
-		check_admin_referer( 'threadtandem_sync' );
+		$view = isset( $_POST['view'] ) && is_string( $_POST['view'] ) ? sanitize_key( wp_unslash( $_POST['view'] ) ) : '';
+		$from_posts = $view === 'posts';
+		check_admin_referer( 'threadtandem_sync', $from_posts ? 'threadtandem_posts_nonce' : '_wpnonce' );
 		$id = isset( $_POST['post_id'] ) && is_scalar( $_POST['post_id'] ) ? absint( $_POST['post_id'] ) : 0;
 		$operation = isset( $_POST['operation'] ) && is_string( $_POST['operation'] ) ? sanitize_key( wp_unslash( $_POST['operation'] ) ) : '';
 		$ok = false;
@@ -238,9 +245,10 @@ final class ThreadTandem_Sync {
 			if ( $operation === 'bind' ) {
 				$target = isset( $_POST['target_id'] ) && is_scalar( $_POST['target_id'] ) ? absint( $_POST['target_id'] ) : 0;
 				$ok = self::bind( $id, $target );
-			} elseif ( $operation === 'send' && ! empty( ThreadTandem_Settings::get()['enabled'] ) && ThreadTandem_Settings::ready() ) {
+			} elseif ( $operation === 'send' ) {
 				$post = get_post( $id );
-				if ( $post && $post->post_status === 'publish' && $post->post_type === 'post' && $post->post_password === '' ) {
+				if ( self::can_send( $post ) && ( ! $from_posts || ( ! ThreadTandem_Publisher::link( get_post_meta( $id, '_threadtandem_publication', true ) )
+					&& get_post_meta( $id, '_threadtandem_sync_ignored', true ) !== '1' ) ) ) {
 					self::meta( $id, '_threadtandem_disabled', '0' ); delete_post_meta( $id, '_threadtandem_sync_ignored' );
 					$ok = ThreadTandem_Queue::post( $id );
 				}
@@ -259,8 +267,12 @@ final class ThreadTandem_Sync {
 				} finally { self::unlock(); }
 			}
 		}
+		if ( $from_posts ) {
+			set_transient( 'threadtandem_posts_notice_' . get_current_user_id(), $ok ? 'success' : 'error', 60 );
+			wp_safe_redirect( wp_get_referer() ?: admin_url( 'edit.php' ) );
+			exit;
+		}
 		set_transient( 'threadtandem_sync_notice_' . get_current_user_id(), $ok ? 'success' : 'error', 60 );
-		$view = isset( $_POST['view'] ) && is_string( $_POST['view'] ) ? sanitize_key( wp_unslash( $_POST['view'] ) ) : '';
 		$url = admin_url( 'options-general.php?page=threadtandem-sync' );
 		if ( in_array( $view, array( 'incoming', 'outgoing', 'linked', 'ignored' ), true ) ) { $url = add_query_arg( 'view', $view, $url ); }
 		wp_safe_redirect( $url ); exit;
