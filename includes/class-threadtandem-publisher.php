@@ -33,7 +33,7 @@ final class ThreadTandem_Publisher {
 		$left  = $maximum - self::text_units( $link ) - 2;
 		$title = self::clip( self::plain( $post->post_title ), min( 200, $left ) );
 		$left -= $title === '' ? 0 : self::text_units( $title ) + 2;
-		$source = $post->post_excerpt !== '' ? $post->post_excerpt : $post->post_content;
+		$source = $post->post_excerpt !== '' ? $post->post_excerpt : get_extended( $post->post_content )['main'];
 		// Keep paragraph and list breaks while removing all rich formatting.
 		$source = preg_replace( '~<br\b[^>]*>|</(?:p|div|li|h[1-6]|blockquote|pre|tr)>~i', "\n\n", strip_shortcodes( $source ) );
 		$source = html_entity_decode( wp_strip_all_tags( $source ), ENT_QUOTES, 'UTF-8' );

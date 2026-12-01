@@ -62,6 +62,24 @@ update_post_meta( $invalid_photo, '_threadtandem_disabled', '1' ); ThreadTandem_
 ob_start(); ThreadTandem_Admin::render(); $format_html = ob_get_clean();
 $dom = new DOMDocument(); @$dom->loadHTML( $format_html ); $xpath = new DOMXPath( $dom );
 threadtandem_test_expect( $xpath->query( '//select[@name="threadtandem_settings[publication_format]"]/option' )->length === 2 && $xpath->query( '//select[@id="threadtandem-publication-format"]/option[@value="photo" and @selected]' )->length === 1, 'Settings expose exactly two formats and retain the saved selection' );
+$sample = clone get_post( $photo_id );
+$link = ThreadTandem_Settings::article_link_text() . "\n" . get_permalink( $sample );
+$more_block = "<p>Short <b>intro</b>.</p>\n<!-- wp:more -->\n<!--more-->\n<!-- /wp:more -->\n<h2>Next section</h2>";
+foreach ( array(
+	'Gutenberg More'    => array( $more_block, '', 'Short intro.' ),
+	'custom More label' => array( '<p>One.</p><p>Two.</p><!--more Read on-->Hidden.', '', "One.\n\nTwo." ),
+	'empty intro'       => array( '<!--more-->Hidden.', '', '' ),
+	'exact limit'       => array( str_repeat( 'я', 650 ) . '<!--more-->Hidden.', '', str_repeat( 'я', 650 ) ),
+	'long intro'        => array( str_repeat( 'я', 651 ) . '<!--more-->Hidden.', '', str_repeat( 'я', 649 ) . '…' ),
+	'no More tag'       => array( '<p>Whole post.</p>', '', 'Whole post.' ),
+	'long uncut post'   => array( str_repeat( 'я', 700 ), '', str_repeat( 'я', 649 ) . '…' ),
+	'manual excerpt'    => array( $more_block, 'Editor summary.', 'Editor summary.' ),
+) as $case => list( $content, $manual, $expected ) ) {
+	$sample->post_content = $content;
+	$sample->post_excerpt = $manual;
+	$message = implode( "\n\n", array_filter( array( $sample->post_title, $expected, $link ), 'strlen' ) );
+	threadtandem_test_expect( ThreadTandem_Publisher::text( $sample ) === $message && ThreadTandem_Media::caption( $sample ) === $message, 'Announcement excerpt: ' . $case );
+}
 remove_filter( 'pre_http_request', 'threadtandem_test_http', 10 );
 echo wp_json_encode( array( 'wordpress' => get_bloginfo( 'version' ), 'php' => PHP_VERSION, 'checks' => $threadtandem_test_checks ), JSON_PRETTY_PRINT ) . PHP_EOL;
 WP_CLI::success( count( $threadtandem_test_checks ) . ' publication format checks passed.' );

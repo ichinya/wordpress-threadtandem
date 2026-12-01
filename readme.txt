@@ -3,9 +3,9 @@ Contributors: ichi-nya
 Donate link: https://dalink.to/ichi_nya
 Tags: telegram, comments, discussion, crossposting
 Requires at least: 6.2
-Tested up to: 7.1.4
+Tested up to: 7.1.5
 Requires PHP: 7.4
-Stable tag: 1.3.2
+Stable tag: 1.3.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -137,6 +137,9 @@ WordPress.org language packs are installed automatically when an approved transl
 English is the source language. Russian translations are included with the plugin and follow the WordPress site or user language, without requiring a separate download.
 
 == Changelog ==
+
+= 1.3.3 =
+* Telegram announcements and photo captions now use the text before the first WordPress More tag when the manual excerpt is empty. The existing 650-character limit still applies.
 
 = 1.3.2 =
 * Add DaLink and DonationAlerts links to the plugin description and settings.
