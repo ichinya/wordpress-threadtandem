@@ -80,14 +80,18 @@ final class ThreadTandem_Settings {
 		return self::get()['updates_mode'] === 'polling' ? 'polling' : 'webhook';
 	}
 
-	public static function fingerprint() {
+	public static function fingerprint( $legacy_comments = false ) {
 		$settings = self::get();
-		return hash( 'sha256', self::token() . '|' . $settings['api_url'] . '|' . $settings['chat_id'] . '|' . (int) $settings['comments_enabled'] );
+		return hash( 'sha256', self::token() . '|' . $settings['api_url'] . '|' . $settings['chat_id'] . '|' . (int) $legacy_comments );
+	}
+
+	public static function matches_fingerprint( $value ) {
+		return is_string( $value ) && ( hash_equals( self::fingerprint(), $value ) || hash_equals( self::fingerprint( true ), $value ) );
 	}
 
 	public static function connection() {
 		$connection = get_option( 'threadtandem_connection', array() );
-		return ! empty( $connection['fingerprint'] ) && hash_equals( $connection['fingerprint'], self::fingerprint() )
+		return ! empty( $connection['fingerprint'] ) && self::matches_fingerprint( $connection['fingerprint'] )
 			? $connection : array();
 	}
 
@@ -183,6 +187,16 @@ final class ThreadTandem_Settings {
 			$new['webhook_url'] = esc_url_raw( $url, array( 'https' ) );
 		} else {
 			add_settings_error( 'threadtandem', 'webhook', __( 'The external webhook URL must use HTTPS.', 'threadtandem-sync-for-telegram' ) );
+		}
+		if ( $new['comments_enabled'] ) {
+			$same = $old['token'] === $new['token'] && $old['chat_id'] === $new['chat_id'] && $old['api_url'] === $new['api_url'];
+			$checked = $same ? ThreadTandem_API::check() : array();
+			$error = is_wp_error( $checked ) ? $checked->get_error_message()
+				: ( $checked['discussion_error'] ?? __( 'Check the connection first.', 'threadtandem-sync-for-telegram' ) );
+			if ( $error !== '' ) {
+				$new['comments_enabled'] = 0;
+				add_settings_error( 'threadtandem', 'discussion_access', $error );
+			}
 		}
 		return $new;
 	}

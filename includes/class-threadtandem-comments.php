@@ -16,7 +16,7 @@ final class ThreadTandem_Comments {
 	}
 
 	public static function enabled() {
-		return ! empty( ThreadTandem_Settings::get()['comments_enabled'] ) && ThreadTandem_Settings::ready();
+		return ! empty( ThreadTandem_Settings::get()['comments_enabled'] ) && ( ThreadTandem_Settings::connection()['discussion_error'] ?? null ) === '';
 	}
 
 	public static function transition( $new, $old, $comment ) {
@@ -50,7 +50,7 @@ final class ThreadTandem_Comments {
 		if ( ! self::enabled() ) {
 			return true;
 		}
-		if ( empty( $payload['connection'] ) || ! hash_equals( ThreadTandem_Settings::fingerprint(), $payload['connection'] ) ) {
+		if ( empty( $payload['connection'] ) || ! ThreadTandem_Settings::matches_fingerprint( $payload['connection'] ) ) {
 			return new WP_Error( 'threadtandem_changed', __( 'Connection settings changed. Save the comment again after checking the connection.', 'threadtandem-sync-for-telegram' ), array( 'state' => 'failed' ) );
 		}
 		$id      = (int) ( $payload['comment_id'] ?? 0 );

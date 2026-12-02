@@ -125,20 +125,23 @@ final class ThreadTandem_API {
 	}
 
 	public static function check() {
-		delete_option( 'threadtandem_connection' );
 		$bot = self::call( 'getMe' );
 		if ( is_wp_error( $bot ) ) {
+			delete_option( 'threadtandem_connection' );
 			return self::check_error( $bot, __( 'Bot token check', 'threadtandem-sync-for-telegram' ) );
 		}
 		$settings = ThreadTandem_Settings::get();
 		if ( $settings['chat_id'] === '' ) {
+			delete_option( 'threadtandem_connection' );
 			return new WP_Error( 'threadtandem_chat', __( 'Save the channel before checking the connection.', 'threadtandem-sync-for-telegram' ) );
 		}
 		$chat = self::call( 'getChat', array( 'chat_id' => $settings['chat_id'] ) );
 		if ( is_wp_error( $chat ) ) {
+			delete_option( 'threadtandem_connection' );
 			return self::check_error( $chat, __( 'Channel access', 'threadtandem-sync-for-telegram' ), $bot );
 		}
 		if ( ( $chat['type'] ?? '' ) !== 'channel' ) {
+			delete_option( 'threadtandem_connection' );
 			return new WP_Error( 'threadtandem_mode', __( 'Select a Telegram channel. Forum groups are not supported by this release.', 'threadtandem-sync-for-telegram' ) );
 		}
 		$member = self::call(
@@ -149,9 +152,11 @@ final class ThreadTandem_API {
 			)
 		);
 		if ( is_wp_error( $member ) ) {
+			delete_option( 'threadtandem_connection' );
 			return self::check_error( $member, __( 'Channel permissions', 'threadtandem-sync-for-telegram' ), $bot );
 		}
 		if ( ( $member['status'] ?? '' ) !== 'administrator' || empty( $member['can_post_messages'] ) ) {
+			delete_option( 'threadtandem_connection' );
 			return new WP_Error( 'threadtandem_rights', __( 'Add the bot as a channel administrator with permission to publish.', 'threadtandem-sync-for-telegram' ) );
 		}
 		$connection = array(
@@ -163,26 +168,30 @@ final class ThreadTandem_API {
 			'discussion_chat_id' => isset( $chat['linked_chat_id'] ) ? (string) $chat['linked_chat_id'] : '',
 			'checked_at'         => time(),
 		);
-		if ( ! empty( $settings['comments_enabled'] ) ) {
-			if ( empty( $connection['discussion_chat_id'] ) ) {
-				return new WP_Error( 'threadtandem_group', __( 'Link a discussion group to the channel before enabling comment synchronization.', 'threadtandem-sync-for-telegram' ) );
-			}
-			$group_member = self::call(
-				'getChatMember',
-				array(
-					'chat_id' => $connection['discussion_chat_id'],
-					'user_id' => $bot['id'],
-				)
-			);
-			if ( is_wp_error( $group_member ) ) {
-				return self::check_error( $group_member, __( 'Discussion group access', 'threadtandem-sync-for-telegram' ), $bot );
-			}
-			if ( ( $group_member['status'] ?? '' ) !== 'administrator' ) {
-				return new WP_Error( 'threadtandem_group_rights', __( 'Add the bot as an administrator of the linked discussion group.', 'threadtandem-sync-for-telegram' ) );
-			}
-		}
+		$error = self::discussion_access( $connection, $bot );
+		$connection['discussion_error'] = is_wp_error( $error ) ? $error->get_error_message() : '';
 		update_option( 'threadtandem_connection', $connection, false );
 		return $connection;
+	}
+
+	private static function discussion_access( $connection, $bot ) {
+		if ( empty( $connection['discussion_chat_id'] ) ) {
+			return new WP_Error( 'threadtandem_group', __( 'Link a discussion group to the channel before enabling comment synchronization.', 'threadtandem-sync-for-telegram' ) );
+		}
+		$group_member = self::call(
+			'getChatMember',
+			array(
+				'chat_id' => $connection['discussion_chat_id'],
+				'user_id' => $bot['id'],
+			)
+		);
+		if ( is_wp_error( $group_member ) ) {
+			return self::check_error( $group_member, __( 'Discussion group access', 'threadtandem-sync-for-telegram' ), $bot );
+		}
+		if ( ( $group_member['status'] ?? '' ) !== 'administrator' ) {
+			return new WP_Error( 'threadtandem_group_rights', __( 'Add the bot as an administrator of the linked discussion group.', 'threadtandem-sync-for-telegram' ) );
+		}
+		return true;
 	}
 
 	public static function register_webhook() {

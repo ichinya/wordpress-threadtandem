@@ -192,6 +192,17 @@ foreach ($connection_steps as $step => $successes) {
     $GLOBALS['responses'] = array_slice($responses, 0, $successes);
     $GLOBALS['responses'][] = array('code' => 403, 'body' => json_encode(array('ok' => false, 'error_code' => 403, 'description' => 'Forbidden private response ' . ThreadTandem_Settings::token())));
     $error = ThreadTandem_API::check();
+    if ($step === 'Discussion group access') {
+        expect(ThreadTandem_Settings::ready() && strpos($error['discussion_error'], $step) === 0 && !ThreadTandem_Comments::enabled(), 'Group access failure only blocks comments');
+        expect(strpos($error['discussion_error'], ThreadTandem_Settings::token()) === false, 'Group diagnostic hides the token');
+        $GLOBALS['responses'] = array(response(array('id'=>1234)), response(array('id'=>-1001234567890, 'type'=>'channel', 'linked_chat_id'=>-1009876543210)), response(array('status'=>'administrator','can_post_messages'=>true)), response(array('status'=>'member')));
+        $saved = ThreadTandem_Settings::sanitize(array('chat_id' => '@test_channel', 'comments_enabled' => 1));
+        expect(!$saved['comments_enabled'] && in_array('discussion_access', $GLOBALS['setting_errors'], true), 'Server rejects enabling comments without group administrator rights');
+        $saved = ThreadTandem_Settings::sanitize(array('chat_id' => '@test_channel', 'comments_enabled' => 1));
+        expect($saved['comments_enabled'] && ThreadTandem_Settings::ready(), 'Restored group permissions unlock comments');
+        expect(ThreadTandem_Settings::matches_fingerprint(ThreadTandem_Settings::fingerprint(true)), 'Existing queued deliveries remain valid');
+        continue;
+    }
     expect(is_wp_error($error) && strpos($error->get_error_message(), $step . ':') === 0, 'Connection error identifies the failed step: ' . $step);
     expect($error->get_error_code() === 'threadtandem_api' && state($error) === 'failed' && !ThreadTandem_Settings::connection(), 'Context preserves failure semantics and never verifies a failed connection: ' . $step);
     expect(strpos($error->get_error_message(), ThreadTandem_Settings::token()) === false && (!$successes || strpos($error->get_error_message(), '@threadtandem_test_bot') !== false), 'Context shows bot identity without leaking credentials: ' . $step);
@@ -293,7 +304,7 @@ $finish = new ReflectionMethod(ThreadTandem_Queue::class, 'finish');
 $finish->setAccessible(true);
 $finish->invoke(null, (object) array('kind' => 'post', 'revision' => 1, 'attempts' => 1, 'id' => 1), 'test-lock', $result);
 expect($GLOBALS['wpdb']->prepared_args[2] === 'failed' && $GLOBALS['wpdb']->prepared_args[3] === 'failed' && $GLOBALS['wpdb']->prepared_args[4] === $result->get_error_message(), 'Queue persists changed connection as a failed job with its diagnostic instead of Done');
-foreach (array('chat_id' => '@another_channel', 'api_url' => 'https://bot-api.example', 'comments_enabled' => 1) as $key => $value) {
+foreach (array('chat_id' => '@another_channel', 'api_url' => 'https://bot-api.example') as $key => $value) {
     reset_fixture();
     $stale = payload();
     $GLOBALS['options']['threadtandem_settings'][$key] = $value;

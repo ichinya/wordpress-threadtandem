@@ -89,7 +89,7 @@ final class ThreadTandem_Webhook {
 	}
 
 	public static function process( $payload ) {
-		if ( empty( $payload['connection'] ) || ! hash_equals( ThreadTandem_Settings::fingerprint(), $payload['connection'] ) ) {
+		if ( empty( $payload['connection'] ) || ! ThreadTandem_Settings::matches_fingerprint( $payload['connection'] ) ) {
 			return true;
 		}
 		$connection = ThreadTandem_Settings::connection();

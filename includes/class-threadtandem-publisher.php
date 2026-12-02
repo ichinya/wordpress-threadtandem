@@ -125,7 +125,7 @@ final class ThreadTandem_Publisher {
 	}
 
 	private static function deliver( $payload ) {
-		if ( empty( $payload['connection'] ) || ! hash_equals( ThreadTandem_Settings::fingerprint(), $payload['connection'] ) ) {
+		if ( empty( $payload['connection'] ) || ! ThreadTandem_Settings::matches_fingerprint( $payload['connection'] ) ) {
 			return new WP_Error( 'threadtandem_connection_changed', __( 'Telegram connection settings changed after this job was queued. Nothing was sent. Check the current bot and channel, then queue this post again from the Synchronization page.', 'threadtandem-sync-for-telegram' ), array( 'state' => 'failed' ) );
 		}
 		$post = get_post( (int) ( $payload['post_id'] ?? 0 ) );

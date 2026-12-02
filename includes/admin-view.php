@@ -3,6 +3,10 @@
 defined( 'ABSPATH' ) || exit;
 $threadtandem_has_token     = ThreadTandem_Settings::token() !== '';
 $threadtandem_can_check     = $threadtandem_has_token && $settings['chat_id'] !== '';
+$threadtandem_checked       = $threadtandem_can_check ? ThreadTandem_API::check() : array();
+$threadtandem_group_error   = is_wp_error( $threadtandem_checked ) ? $threadtandem_checked->get_error_message()
+	: ( $threadtandem_checked['discussion_error'] ?? __( 'Check the connection first.', 'threadtandem-sync-for-telegram' ) );
+$connection                 = is_array( $threadtandem_checked ) ? $threadtandem_checked : array();
 $threadtandem_webhook_url   = ThreadTandem_Settings::webhook_url();
 $threadtandem_polling       = ThreadTandem_Settings::updates_mode() === 'polling';
 $threadtandem_updates       = ThreadTandem_Updates::state();
@@ -84,8 +88,8 @@ $threadtandem_local_webhook = ! ThreadTandem_Settings::valid_https_url( $threadt
 					<label class="threadtandem-switch"><input id="threadtandem-import-enabled" type="checkbox" role="switch" name="threadtandem_settings[import_enabled]" value="1" <?php checked( $settings['import_enabled'], 1 ); ?> aria-labelledby="threadtandem-import-label" aria-describedby="threadtandem-import-help"><span aria-hidden="true"></span></label>
 				</div>
 				<div class="threadtandem-option"><div><label id="threadtandem-comments-label" for="threadtandem-comments-enabled" class="threadtandem-option-title"><?php esc_html_e( 'Comment synchronization', 'threadtandem-sync-for-telegram' ); ?></label>
-					<p id="threadtandem-comments-help"><?php esc_html_e( 'Keep text replies in one conversation, whether they are written on the website or in Telegram.', 'threadtandem-sync-for-telegram' ); ?></p></div>
-					<label class="threadtandem-switch"><input id="threadtandem-comments-enabled" type="checkbox" role="switch" name="threadtandem_settings[comments_enabled]" value="1" <?php checked( $settings['comments_enabled'], 1 ); ?> aria-labelledby="threadtandem-comments-label" aria-describedby="threadtandem-comments-help"><span aria-hidden="true"></span></label>
+					<p id="threadtandem-comments-help"><?php if ( $threadtandem_group_error !== '' ) { echo esc_html( $threadtandem_group_error ); } else { esc_html_e( 'Keep text replies in one conversation, whether they are written on the website or in Telegram.', 'threadtandem-sync-for-telegram' ); } ?></p></div>
+					<label class="threadtandem-switch"><input id="threadtandem-comments-enabled" type="checkbox" role="switch" name="threadtandem_settings[comments_enabled]" value="1" <?php checked( $settings['comments_enabled'] && $threadtandem_group_error === '' ); disabled( $threadtandem_group_error !== '' ); ?> aria-labelledby="threadtandem-comments-label" aria-describedby="threadtandem-comments-help"><span aria-hidden="true"></span></label>
 				</div>
 				<div class="threadtandem-moderation"><label class="threadtandem-checkbox"><input type="checkbox" name="threadtandem_settings[telegram_moderation]" value="1" <?php checked( $settings['telegram_moderation'], 1 ); ?>> <strong><?php esc_html_e( 'Hold new Telegram comments for moderation', 'threadtandem-sync-for-telegram' ); ?></strong></label>
 					<p class="threadtandem-help"><?php esc_html_e( 'Website comments are sent after approval. Edited Telegram messages return to moderation.', 'threadtandem-sync-for-telegram' ); ?></p>

@@ -40,7 +40,7 @@ final class ThreadTandem_Bulk {
 	public static function confirm( $request ) {
 		if ( ! self::allowed() || ! self::ready() || ! is_string( $request ) ) { return false; }
 		$preview = get_transient( self::preview_key() );
-		if ( ! is_array( $preview ) || ! hash_equals( $preview['request'], $request ) || ! hash_equals( $preview['connection'], ThreadTandem_Settings::fingerprint() ) ) { return false; }
+		if ( ! is_array( $preview ) || ! hash_equals( $preview['request'], $request ) || ! ThreadTandem_Settings::matches_fingerprint( $preview['connection'] ) ) { return false; }
 		$ok = ThreadTandem_Queue::bulk( $preview );
 		if ( $ok ) { delete_transient( self::preview_key() ); }
 		return $ok;
@@ -75,7 +75,7 @@ final class ThreadTandem_Bulk {
 		$request = isset( $_GET['bulk'] ) && is_string( $_GET['bulk'] ) ? sanitize_text_field( wp_unslash( $_GET['bulk'] ) ) : '';
 		if ( $request === '' ) { return false; }
 		$preview = get_transient( self::preview_key() );
-		$valid = self::allowed() && self::ready() && is_array( $preview ) && hash_equals( $preview['request'], $request ) && hash_equals( $preview['connection'], ThreadTandem_Settings::fingerprint() );
+		$valid = self::allowed() && self::ready() && is_array( $preview ) && hash_equals( $preview['request'], $request ) && ThreadTandem_Settings::matches_fingerprint( $preview['connection'] );
 		echo '<section class="threadtandem-card threadtandem-bulk-confirm"><h2>' . esc_html__( 'Confirm bulk sending', 'threadtandem-sync-for-telegram' ) . '</h2>';
 		if ( $valid ) {
 			$connection = ThreadTandem_Settings::connection();
@@ -107,7 +107,7 @@ final class ThreadTandem_Bulk {
 	/** Each transaction admits at most 100 posts and advances its cursor together. */
 	public static function process( $job, $token, $payload ) {
 		global $wpdb;
-		if ( empty( $payload['user_id'] ) || ! user_can( $payload['user_id'], 'manage_options' ) || ! user_can( $payload['user_id'], 'edit_others_posts' ) || ! user_can( $payload['user_id'], 'publish_posts' ) || ! self::ready() || empty( $payload['connection'] ) || ! hash_equals( ThreadTandem_Settings::fingerprint(), $payload['connection'] ) || empty( $payload['through'] ) ) {
+		if ( empty( $payload['user_id'] ) || ! user_can( $payload['user_id'], 'manage_options' ) || ! user_can( $payload['user_id'], 'edit_others_posts' ) || ! user_can( $payload['user_id'], 'publish_posts' ) || ! self::ready() || empty( $payload['connection'] ) || ! ThreadTandem_Settings::matches_fingerprint( $payload['connection'] ) || empty( $payload['through'] ) ) {
 			return new WP_Error( 'threadtandem_bulk_changed', __( 'Bulk sending stopped because permissions or connection settings changed.', 'threadtandem-sync-for-telegram' ) );
 		}
 		try {
