@@ -214,8 +214,8 @@ msgid "ThreadTandem contacts Telegram when you check the connection, manage the 
 msgstr "ThreadTandem обращается к Telegram при проверке подключения, управлении вебхуком и обработке включённых заданий синхронизации. Плагин передаёт токен бота, идентификаторы чатов и сообщений, заголовки опубликованных записей, отрывки и ссылки. Если синхронизация комментариев включена, также передаются тексты одобренных комментариев с сайта и отображаемые имена их авторов. Адреса электронной почты и IP-адреса авторов комментариев не передаются."
 
 #. Found in description paragraph.
-msgid "ThreadTandem uses the Telegram Bot API, normally at https://api.telegram.org. You need a Telegram account, a bot token and permission to administer the channel and discussion group. You may configure another HTTPS Bot API endpoint; that endpoint then receives the same requests."
-msgstr "ThreadTandem использует Telegram Bot API, по умолчанию по адресу https://api.telegram.org. Вам понадобятся учётная запись Telegram, токен бота и права администратора канала и группы обсуждений. Можно указать другой HTTPS-адрес Bot API; в этом случае те же запросы будут отправляться на него."
+msgid "ThreadTandem uses the Telegram Bot API, normally at https://api.telegram.org. You need a Telegram account and a bot that can publish as a channel administrator. Comment synchronization also requires the bot to be an administrator of the linked discussion group. You may configure another HTTPS Bot API endpoint; that endpoint then receives the same requests."
+msgstr "ThreadTandem использует Telegram Bot API, по умолчанию по адресу https://api.telegram.org. Для публикации нужен бот с правом публиковать сообщения от имени канала. Для синхронизации комментариев назначьте бота администратором привязанной группы обсуждений. Можно указать другой HTTPS-адрес Bot API; в этом случае те же запросы будут отправляться на него."
 
 #. Found in description paragraph.
 msgid "Features:"
@@ -453,3 +453,9 @@ msgstr "Используются текстовый домен threadtandem-sync
 #, gp-priority: low
 msgid "Rename the plugin to ThreadTandem — Post Publishing and Comment Sync for Telegram."
 msgstr "Плагин переименован в ThreadTandem — публикация записей и синхронизация комментариев с Telegram."
+
+msgid "Why is the comment synchronization switch disabled?"
+msgstr "Почему переключатель синхронизации комментариев заблокирован?"
+
+msgid "Open Settings > ThreadTandem to check the saved bot and channel. The message beside the switch explains which check failed. For comments, link a discussion group to the channel and grant the bot administrator rights in that group. Reopen settings, enable comment synchronization and save. Saving checks access again. Channel publishing and bulk export can continue when only discussion access is missing."
+msgstr "Откройте Настройки → ThreadTandem. Причина блокировки указана рядом с переключателем. Привяжите к каналу группу обсуждений и назначьте бота её администратором. Снова откройте настройки, включите синхронизацию комментариев и сохраните изменения. При сохранении плагин повторно проверит доступ. Если боту недоступна только группа, публикация в канале и отправка архива продолжают работать."

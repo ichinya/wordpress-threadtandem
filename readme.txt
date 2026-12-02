@@ -5,7 +5,7 @@ Tags: telegram, comments, discussion, crossposting
 Requires at least: 6.2
 Tested up to: 7.1.5
 Requires PHP: 7.4
-Stable tag: 1.3.4
+Stable tag: 1.3.5
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -49,7 +49,7 @@ Link previews are the default. Photo mode falls back to a link preview when no i
 
 = External service: Telegram =
 
-ThreadTandem uses the Telegram Bot API, normally at https://api.telegram.org. You need a Telegram account, a bot token and permission to administer the channel and discussion group. You may configure another HTTPS Bot API endpoint; that endpoint then receives the same requests.
+ThreadTandem uses the Telegram Bot API, normally at https://api.telegram.org. You need a Telegram account and a bot that can publish as a channel administrator. Comment synchronization also requires the bot to be an administrator of the linked discussion group. You may configure another HTTPS Bot API endpoint; that endpoint then receives the same requests.
 
 ThreadTandem contacts Telegram when you check the connection, manage incoming delivery, poll for updates, or process enabled synchronization jobs. It sends the bot token, chat and message identifiers, published post titles, excerpts and links. When comment synchronization is enabled, approved website comment text and the comment author display name are also sent. Comment email addresses and IP addresses are not sent.
 
@@ -81,6 +81,10 @@ WordPress 6.2 or later is required for safely prepared database table identifier
 = Does viewing a post call Telegram? =
 
 No. Visitors read native WordPress comments. Network work runs in the background queue or through explicit administrator actions.
+
+= Why is the comment synchronization switch disabled? =
+
+Open Settings > ThreadTandem to check the saved bot and channel. The message beside the switch explains which check failed. For comments, link a discussion group to the channel and grant the bot administrator rights in that group. Reopen settings, enable comment synchronization and save. Saving checks access again. Channel publishing and bulk export can continue when only discussion access is missing.
 
 = Why is delivery delayed? =
 
@@ -139,6 +143,10 @@ WordPress.org language packs are installed automatically when an approved transl
 English is the source language. Russian translations are included with the plugin and follow the WordPress site or user language, without requiring a separate download.
 
 == Changelog ==
+
+= 1.3.5 =
+* Show the reason beside the disabled comment synchronization switch and verify discussion access before enabling it.
+* Keep queued channel announcements valid when comment synchronization changes.
 
 = 1.3.4 =
 * Include announcement previews in both editors, site-wide and per-post templates, and Telegram publication status and actions in the Posts list.

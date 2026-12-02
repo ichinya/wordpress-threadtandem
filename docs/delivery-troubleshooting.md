@@ -1,5 +1,9 @@
 # Delivery failures
 
+## Comment synchronization is disabled
+
+Open Settings → ThreadTandem and read the message beside the switch. A token or channel error needs attention before the site can publish. If only the discussion group check fails, the channel can still receive articles. Link a discussion group in the channel settings, grant the bot administrator rights in that group, then reopen the plugin settings and enable comment synchronization. ThreadTandem checks the saved connection again when you save with comments enabled.
+
 ## Large photo uploads and HTTP 413
 
 A custom Bot API reverse proxy can impose a lower request-body limit than Telegram's photo limit. For example, a proxy with a 1 MiB body limit rejects a multi-megabyte PNG before the Bot API processes it. Its response can be HTML rather than Telegram JSON.
