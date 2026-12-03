@@ -233,7 +233,7 @@ expect(get_post_meta(1, '_threadtandem_publication', true)['message_id'] === 42,
 $body = json_decode($GLOBALS['requests'][0][1]['body'], true);
 expect(strpos($body['text'], '<script>') === false && strpos($body['text'], "\n\n") !== false, 'Announcement has plain input and real line breaks');
 expect(!isset($body['parse_mode']) && strpos($body['text'], '<b>') === false && strpos($body['text'], '<a ') === false && strpos($body['text'], 'Статья & ') === 0, 'Announcement sends plain text without HTML escaping or formatting');
-expect($body['link_preview_options'] === array('is_disabled' => false, 'url' => 'https://site.example/post/1/', 'prefer_large_media' => true, 'show_above_text' => false) && substr($body['text'], -strlen('https://site.example/post/1/')) === 'https://site.example/post/1/', 'Preview explicitly targets the visible article URL below the announcement');
+expect($body['link_preview_options'] === array('is_disabled' => false, 'url' => 'https://site.example/post/1/', 'prefer_large_media' => true, 'show_above_text' => false) && strpos($body['text'], 'https://site.example/post/1/') === false && $body['entities'][0]['url'] === $body['link_preview_options']['url'] && $body['entities'][0]['type'] === 'text_link', 'Preview explicitly targets the linked article label below the announcement');
 expect(ThreadTandem_Publisher::publish(payload()) === true && count($GLOBALS['requests']) === 1, 'Unchanged export causes no network request');
 unset($GLOBALS['meta'][1]['_threadtandem_message_key']);
 ThreadTandem_Publisher::publish(payload());
@@ -310,6 +310,17 @@ foreach (array('chat_id' => '@another_channel', 'api_url' => 'https://bot-api.ex
     $GLOBALS['options']['threadtandem_settings'][$key] = $value;
     $result = ThreadTandem_Publisher::publish($stale);
     expect(state($result) === 'failed' && $result->get_error_code() === 'threadtandem_connection_changed' && !$GLOBALS['requests'] && get_post_meta(1, '_threadtandem_publication', true) === '', 'Changed ' . $key . ' cannot report successful delivery or retarget queued posts');
+}
+reset_fixture();
+$sample = $GLOBALS['posts'][1];
+$sample->post_title = '🏡 Заголовок';
+$sample->post_excerpt = 'Текст с эмодзи 🌲';
+foreach (array(1024, 4096) as $budget) {
+    $message = ThreadTandem_Publisher::announcement($sample, $budget);
+    $entity = $message['entities'][0];
+    $encoded = iconv('UTF-8', 'UTF-16LE', $message['text']);
+    $label = iconv('UTF-16LE', 'UTF-8', substr($encoded, 2*$entity['offset'], 2*$entity['length']));
+    expect($label === ThreadTandem_Settings::article_link_text() && $entity['url'] === get_permalink($sample), 'Telegram links exactly the label after surrogate pairs');
 }
 reset_fixture();
 $result = ThreadTandem_Publisher::publish(array('post_id' => 1));

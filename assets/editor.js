@@ -14,6 +14,13 @@
 			: __( 'Link with preview', 'threadtandem-sync-for-telegram' );
 	}
 
+	function previewText( result, link ) {
+		var entity = result.entities && result.entities[ 0 ];
+		if ( ! entity || entity.type !== 'text_link' ) { return [ result.text ]; }
+		var end = entity.offset + entity.length;
+		return [ result.text.slice( 0, entity.offset ), link( entity.url, result.text.slice( entity.offset, end ) ), result.text.slice( end ) ];
+	}
+
 	var classicButton = document.getElementById( 'threadtandem-preview-button' );
 	if ( classicButton ) {
 		classicButton.addEventListener( 'click', function () {
@@ -32,7 +39,12 @@
 				featured_media: thumbnail ? Math.max( 0, Number( thumbnail.value ) || 0 ) : undefined,
 				permalink: permalink ? permalink.href : ''
 			} ).then( function ( result ) {
-				output.textContent = previewFormat( result ) + '\n\n' + result.text;
+				output.textContent = previewFormat( result ) + '\n\n';
+				previewText( result, function ( url, label ) {
+					var a = document.createElement( 'a' );
+					a.href = url; a.textContent = label; a.target = '_blank'; a.rel = 'noopener noreferrer';
+					return a;
+				} ).forEach( function ( part ) { output.append( part ); } );
 			}, function () {
 				output.textContent = __( 'Could not load the announcement preview.', 'threadtandem-sync-for-telegram' );
 			} ).finally( function () { classicButton.disabled = false; } );
@@ -123,7 +135,7 @@
 				currentPreview && currentPreview.error && el( 'p', {}, __( 'Could not load the announcement preview.', 'threadtandem-sync-for-telegram' ) ),
 				currentPreview && currentPreview.result && el( 'div', {},
 					el( 'p', {}, previewFormat( currentPreview.result ) ),
-					el( 'div', { style: { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' } }, currentPreview.result.text )
+					el( 'div', { style: { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' } }, previewText( currentPreview.result, function ( url, label ) { return el( 'a', { key: 'article', href: url, target: '_blank', rel: 'noopener noreferrer' }, label ); } ) )
 				)
 			),
 			! config.publishingEnabled && el( 'p', {}, __( 'Automatic publishing is disabled in ThreadTandem settings.', 'threadtandem-sync-for-telegram' ) ),

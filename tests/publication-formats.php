@@ -22,7 +22,7 @@ threadtandem_test_run();
 $photos = threadtandem_test_methods( 'sendPhoto' ); $last = end( $photos );
 $photo_binding = get_post_meta( $photo_id, '_threadtandem_publication', true );
 threadtandem_test_expect( count( $photos ) === $photos_before + 1 && $last['params']['photo'] === 'attach://photo' && ! empty( $last['files']['photo']['data'] ) && $photo_binding['media_type'] === 'photo', 'Photo mode uploads the local featured image with a new announcement' );
-threadtandem_test_expect( $last['params']['caption'] === ThreadTandem_Media::caption( get_post( $photo_id ) ) && strlen( iconv( 'UTF-8', 'UTF-16LE', $last['params']['caption'] ) ) / 2 <= 1024 && ! isset( $last['params']['parse_mode'] ) && ! isset( $last['params']['link_preview_options'] ), 'Photo caption is plain text, includes the article link and fits Telegram UTF-16 limits' );
+threadtandem_test_expect( $last['params']['caption'] === ThreadTandem_Publisher::announcement( get_post( $photo_id ), 1024 )['text'] && ! empty( $last['params']['caption_entities'] ) && strlen( iconv( 'UTF-8', 'UTF-16LE', $last['params']['caption'] ) ) / 2 <= 1024 && ! isset( $last['params']['parse_mode'] ) && ! isset( $last['params']['link_preview_options'] ), 'Photo caption is plain text, includes the article link and fits Telegram UTF-16 limits' );
 $calls_before = count( $threadtandem_test_calls ); ThreadTandem_Queue::post( $photo_id ); threadtandem_test_run();
 threadtandem_test_expect( count( $threadtandem_test_calls ) === $calls_before, 'An unchanged photo job does not resend or reupload the poster' );
 wp_update_post( array( 'ID' => $photo_id, 'post_excerpt' => 'Changed caption & link' ) ); threadtandem_test_run();
@@ -33,7 +33,7 @@ threadtandem_test_expect( ! $replacement['error'], 'A distinct valid local PNG i
 $replacement_id = wp_insert_attachment( array( 'post_title' => 'Replacement poster', 'post_mime_type' => 'image/png', 'post_status' => 'inherit' ), $replacement['file'] );
 update_post_meta( $photo_id, '_thumbnail_id', $replacement_id ); ThreadTandem_Queue::post( $photo_id ); threadtandem_test_run();
 $media_edits = threadtandem_test_methods( 'editMessageMedia' ); $last = end( $media_edits );
-threadtandem_test_expect( (int) $last['params']['message_id'] === $photo_binding['message_id'] && $last['files']['photo']['data'] === file_get_contents( $replacement['file'] ) && json_decode( $last['params']['media'], true )['caption'] === ThreadTandem_Media::caption( get_post( $photo_id ) ), 'Changing only the poster updates media on the same message' );
+threadtandem_test_expect( (int) $last['params']['message_id'] === $photo_binding['message_id'] && $last['files']['photo']['data'] === file_get_contents( $replacement['file'] ) && json_decode( $last['params']['media'], true )['caption_entities'][0]['type'] === 'text_link' && json_decode( $last['params']['media'], true )['caption'] === ThreadTandem_Publisher::announcement( get_post( $photo_id ), 1024 )['text'], 'Changing only the poster updates media on the same message' );
 delete_post_meta( $photo_id, '_thumbnail_id' ); wp_update_post( array( 'ID' => $photo_id, 'post_excerpt' => 'Poster removed from the site' ) ); threadtandem_test_run();
 $captions = threadtandem_test_methods( 'editMessageCaption' );
 threadtandem_test_expect( (int) end( $captions )['params']['message_id'] === $photo_binding['message_id'] && get_post_meta( $photo_id, '_threadtandem_publication', true )['media_type'] === 'photo', 'Removing the local poster preserves an already sent photo and its discussion' );
@@ -90,7 +90,7 @@ $preview = static function ( $id, $fields = array() ) {
 wp_set_current_user( 1 );
 $draft = wp_insert_post( array( 'post_title' => 'Saved draft', 'post_status' => 'draft' ) );
 $default = $preview( $draft )->get_data();
-threadtandem_test_expect( $default['format'] === 'preview' && $default['text'] === ThreadTandem_Publisher::text( get_post( $draft ) ), 'Photo mode without a poster previews the actual link fallback' );
+threadtandem_test_expect( $default['format'] === 'preview' && $default['text'] === ThreadTandem_Publisher::announcement( get_post( $draft ), 4096 )['text'], 'Photo mode without a poster previews the actual link fallback' );
 $saved = get_post( $draft );
 $unsaved = $preview( $draft, array( 'title' => 'Unsaved title', 'content' => '<p>Unsaved body</p>', 'template' => "{title}\n{excerpt}" ) );
 threadtandem_test_expect( $unsaved->get_status() === 200 && strpos( $unsaved->get_data()['text'], "Unsaved title\nUnsaved body\n\n" ) === 0
@@ -109,7 +109,7 @@ foreach ( array(
 ) as $case => list( $content, $excerpt, $expected ) ) {
 	$fields = array( 'content' => $content, 'excerpt' => $excerpt, 'template' => '{excerpt}|{url}' );
 	$actual = $preview( $draft, $fields )->get_data()['text'];
-	threadtandem_test_expect( $actual === $expected . '|' . get_permalink( $draft ), 'Custom announcement excerpt: ' . $case );
+	threadtandem_test_expect( $actual === $expected . '|' . $preview( $draft, $fields )->get_data()['url'], 'Custom announcement excerpt: ' . $case );
 }
 wp_set_current_user( 0 );
 threadtandem_test_expect( $preview( $draft )->get_status() === 401, 'Anonymous requests cannot preview draft announcements' );
@@ -139,7 +139,7 @@ foreach ( array( 'preview' => 'sendMessage', 'photo' => 'sendPhoto' ) as $format
 	$text = $sent[ $format === 'photo' ? 'caption' : 'text' ];
 	threadtandem_test_expect( $rendered['format'] === $format && $rendered['text'] === $text
 		&& strpos( $text, ( $template ? 'Post' : 'Site' ) . ' template Template test ' . $format ) === 0
-		&& substr( $text, -strlen( get_permalink( $id ) ) ) === get_permalink( $id )
+		&& ( $format === 'photo' ? strpos( $text, $rendered['url'] ) !== false : $sent['entities'] === $rendered['entities'] )
 		&& strlen( iconv( 'UTF-8', 'UTF-16LE', $text ) ) / 2 <= ( $format === 'photo' ? 1024 : 4096 )
 		&& ! isset( $sent['parse_mode'] ), 'Preview and delivery match in ' . $format . ' mode with a full URL and bounded plain text' );
 }

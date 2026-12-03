@@ -45,7 +45,7 @@ threadtandem_test_expect( ! empty( $binding['message_id'] ) && count( $sends ) =
 $settings['article_link_text'] = 'Читать полностью'; update_option( 'threadtandem_settings', $settings );
 ThreadTandem_Queue::post( $id ); threadtandem_test_run();
 $edits = threadtandem_test_methods( 'editMessageText' ); $last = end( $edits );
-threadtandem_test_expect( (int) $last['params']['message_id'] === (int) $binding['message_id'] && strpos( $last['params']['text'], "Читать полностью\n" . get_permalink( $id ) ) !== false && $last['params']['link_preview_options']['url'] === get_permalink( $id ) && count( threadtandem_test_methods( 'sendMessage' ) ) === $before + 1, 'Label change edits the existing text and preview instead of sending a duplicate' );
+threadtandem_test_expect( (int) $last['params']['message_id'] === (int) $binding['message_id'] && strpos( $last['params']['text'], 'Читать полностью' ) !== false && $last['params']['entities'][0]['url'] === $last['params']['link_preview_options']['url'] && $last['params']['link_preview_options']['url'] === get_permalink( $id ) && count( threadtandem_test_methods( 'sendMessage' ) ) === $before + 1, 'Label change edits the existing text and preview instead of sending a duplicate' );
 ob_start(); ThreadTandem_Admin::render(); $settings_html = ob_get_clean();
 threadtandem_test_expect( strpos( $settings_html, 'name="threadtandem_settings[article_link_text]"' ) !== false && strpos( $settings_html, 'value="Читать полностью"' ) !== false, 'Settings form exposes and retains the editable label' );
 update_option( 'WPLANG', $original_site_language );

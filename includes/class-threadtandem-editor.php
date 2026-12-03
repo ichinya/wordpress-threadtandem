@@ -80,11 +80,11 @@ final class ThreadTandem_Editor {
 		$photo     = ThreadTandem_Publisher::uses_photo( $source, $binding );
 		$template  = isset( $request['template'] ) ? ThreadTandem_Settings::sanitize_announcement_template( $request['template'] ) : null;
 		$url       = esc_url_raw( $request['permalink'] ?? '', array( 'http', 'https' ) );
-		$text      = ThreadTandem_Publisher::text( $post, $photo ? 1024 : 4096, $template, $url ?: null );
-		if ( is_wp_error( $text ) ) {
-			return new WP_Error( $text->get_error_code(), $text->get_error_message(), array( 'status' => 400 ) );
+		$message   = ThreadTandem_Publisher::announcement( $post, $photo ? 1024 : 4096, $template, $url ?: null );
+		if ( is_wp_error( $message ) ) {
+			return new WP_Error( $message->get_error_code(), $message->get_error_message(), array( 'status' => 400 ) );
 		}
-		return rest_ensure_response( array( 'text' => $text, 'format' => $photo ? 'photo' : 'preview' ) );
+		return rest_ensure_response( $message + array( 'format' => $photo ? 'photo' : 'preview' ) );
 	}
 
 	public static function sanitize_preference( $value ) {

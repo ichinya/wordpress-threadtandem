@@ -45,6 +45,25 @@ final class ThreadTandem_Publisher {
 		return implode( "\n\n", array_filter( array( $title, $excerpt, $link ), 'strlen' ) );
 	}
 
+	/** Telegram uses UTF-16 offsets in both JSON messages and multipart photo captions. */
+	public static function announcement( $post, $maximum, $template = null, $url = null ) {
+		$url = $url ?: get_permalink( $post );
+		if ( strpos( $url, 'http://' ) === 0 && ( is_ssl() || wp_is_https_supported() ) ) {
+			$url = set_url_scheme( $url, 'https' );
+		}
+		$text = self::text( $post, $maximum, $template, $url );
+		if ( is_wp_error( $text ) ) { return $text; }
+		$entities = array();
+		$label = ThreadTandem_Settings::article_link_text();
+		$suffix = $label . "\n" . $url;
+		if ( $label !== '' && substr( $text, -strlen( $suffix ) ) === $suffix ) {
+			$prefix = substr( $text, 0, -strlen( $suffix ) );
+			$text = $prefix . $label;
+			$entities[] = array( 'type' => 'text_link', 'url' => $url, 'offset' => self::text_units( $prefix ), 'length' => self::text_units( $label ) );
+		}
+		return array( 'text' => $text, 'entities' => $entities, 'url' => $url );
+	}
+
 	private static function render_template( $template, $post, $url, $budget ) {
 		// Keep one whole permalink even when the surrounding text exceeds the caption limit.
 		$parts = explode( '{url}', $template, 2 );
@@ -97,7 +116,7 @@ final class ThreadTandem_Publisher {
 			if ( $units > $maximum - 1 ) { break; }
 			$clipped .= $char;
 		}
-		return rtrim( $clipped ) . '…';
+		return rtrim( $clipped ) . 'вЂ¦';
 	}
 
 	public static function plain( $text ) {
@@ -110,7 +129,7 @@ final class ThreadTandem_Publisher {
 
 	public static function truncate( $text, $length ) {
 		// WordPress ships a UTF-8 implementation even when mbstring is unavailable.
-		return wp_html_excerpt( $text, $length, '…' );
+		return wp_html_excerpt( $text, $length, 'вЂ¦' );
 	}
 
 	public static function publish( $payload ) {
@@ -154,10 +173,14 @@ final class ThreadTandem_Publisher {
 		// Telegram cannot turn an existing photo into a plain text message without replacing it.
 		$photo = self::uses_photo( $media, $binding );
 		$params = array( 'chat_id' => $connection['chat_id'] );
-		$params[ $photo ? 'caption' : 'text' ] = $photo ? ThreadTandem_Media::caption( $post ) : self::text( $post );
-		if ( is_wp_error( $params[ $photo ? 'caption' : 'text' ] ) ) { return $params[ $photo ? 'caption' : 'text' ]; }
+		$message = self::announcement( $post, $photo ? 1024 : 4096 );
+		if ( is_wp_error( $message ) ) { return $message; }
+		$params[ $photo ? 'caption' : 'text' ] = $message['text'];
+		if ( $message['entities'] ) {
+			$params[ $photo ? 'caption_entities' : 'entities' ] = $message['entities'];
+		}
 		if ( ! $photo ) {
-			$params['link_preview_options'] = array( 'is_disabled' => false, 'url' => get_permalink( $post ), 'prefer_large_media' => true, 'show_above_text' => false );
+			$params['link_preview_options'] = array( 'is_disabled' => false, 'url' => $message['url'], 'prefer_large_media' => true, 'show_above_text' => false );
 		}
 		$photo_hash = $media ? $media['hash'] : ( $binding['photo_hash'] ?? '' );
 		$hash_data = $params;
@@ -174,8 +197,10 @@ final class ThreadTandem_Publisher {
 				$files = $media['files'];
 				if ( $editing ) {
 					$method = 'editMessageMedia';
-					$params['media'] = wp_json_encode( array( 'type' => 'photo', 'media' => $media['reference'], 'caption' => $params['caption'] ) );
-					unset( $params['caption'] );
+					$input = array( 'type' => 'photo', 'media' => $media['reference'], 'caption' => $params['caption'] );
+					if ( $message['entities'] ) { $input['caption_entities'] = $message['entities']; }
+					$params['media'] = wp_json_encode( $input );
+					unset( $params['caption'], $params['caption_entities'] );
 				} else {
 					$method = 'sendPhoto';
 					$params['photo'] = $media['reference'];
@@ -241,7 +266,7 @@ final class ThreadTandem_Publisher {
 		if ( $post instanceof WP_Post && ThreadTandem_Editor::uses_native_panel( $post ) ) {
 			return;
 		}
-		add_meta_box( 'threadtandem', __( 'ThreadTandem · Telegram', 'threadtandem-sync-for-telegram' ), array( __CLASS__, 'render_box' ), 'post', 'side' );
+		add_meta_box( 'threadtandem', __( 'ThreadTandem В· Telegram', 'threadtandem-sync-for-telegram' ), array( __CLASS__, 'render_box' ), 'post', 'side' );
 	}
 
 	public static function render_box( $post ) {

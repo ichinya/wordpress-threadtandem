@@ -5,7 +5,7 @@ Tags: telegram, comments, discussion, crossposting
 Requires at least: 6.2
 Tested up to: 7.1.5
 Requires PHP: 7.4
-Stable tag: 1.3.5
+Stable tag: 1.3.6
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -21,7 +21,7 @@ You can support ThreadTandem development through [DaLink](https://dalink.to/ichi
 
 Features:
 
-* Choose link previews or photos with descriptions. Link previews use a plain-text announcement and visible article URL; Telegram generates the card from the public article page. Photo mode uploads the featured image or first content image with a plain-text description and link.
+* Choose link previews or photos with descriptions. The default announcement makes the article label clickable in text messages and photo captions. A custom template ending in {link_label} and {url} on successive lines uses the same link. A standalone {url} remains visible. For link previews, Telegram generates the card from the public article page. Photo mode uploads the featured image or first content image with a plain-text description and link.
 * Customize the article link text in settings. Russian sites default to "Читать статью" even without an installed plugin language pack.
 * Preview the announcement in the block or classic editor before saving. Use the site template or set a template for one post with `{title}`, `{excerpt}`, `{link_label}` and `{url}`.
 * See Telegram publication links and queue status in the WordPress Posts list.
@@ -143,6 +143,9 @@ WordPress.org language packs are installed automatically when an approved transl
 English is the source language. Russian translations are included with the plugin and follow the WordPress site or user language, without requiring a separate download.
 
 == Changelog ==
+
+= 1.3.6 =
+* Link the article label in default announcements, photo captions and editor previews. Existing messages keep their IDs when edited.
 
 = 1.3.5 =
 * Show the reason beside the disabled comment synchronization switch and verify discussion access before enabling it.
